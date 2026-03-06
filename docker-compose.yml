@@ -1,0 +1,7 @@
+services:
+  app:
+    build: .
+    container_name: couple-outfit-configurator
+    ports:
+      - "8082:80"
+    restart: unless-stopped

@@ -1,0 +1,105 @@
+name: Deploy Couple Outfit Configurator to VPS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate deployment secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH: ${{ secrets.SSH }}
+        run: |
+          missing=()
+          [[ -z "$VPS_HOST" ]] && missing+=("VPS_HOST")
+          if [[ -z "$VPS_SSH_KEY" && -z "$SSH" ]]; then
+            missing+=("VPS_SSH_KEY or SSH")
+          fi
+
+          if (( ${#missing[@]} > 0 )); then
+            echo "Missing required secrets: ${missing[*]}"
+            exit 1
+          fi
+
+          DEPLOY_USER="${VPS_USERNAME:-root}"
+          echo "Deployment target: ${DEPLOY_USER}@${VPS_HOST}:${VPS_PORT:-22}"
+
+      - name: Wait for SSH endpoint (retry)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
+        run: |
+          for attempt in {1..6}; do
+            echo "Checking SSH reachability (attempt ${attempt}/6) to ${VPS_HOST}:${VPS_PORT}"
+            if timeout 5 bash -c "</dev/tcp/${VPS_HOST}/${VPS_PORT}" 2>/dev/null; then
+              echo "SSH endpoint is reachable."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "SSH endpoint is not reachable after retries."
+          exit 1
+
+      - name: Ensure deploy directory exists
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME || 'root' }}
+          key: ${{ secrets.VPS_SSH_KEY || secrets.SSH }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          script: |
+            mkdir -p ${{ secrets.DEPLOY_PATH || '/opt/couple-outfit-configurator' }}
+
+      - name: Upload files to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME || 'root' }}
+          key: ${{ secrets.VPS_SSH_KEY || secrets.SSH }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          source: "src/**,public/**,index.html,package.json,package-lock.json,vite.config.ts,tsconfig.json,tsconfig.node.json,tailwind.config.js,postcss.config.js,Dockerfile,nginx.conf,docker-compose.yml,.dockerignore"
+          target: ${{ secrets.DEPLOY_PATH || '/opt/couple-outfit-configurator' }}
+          overwrite: true
+
+      - name: Deploy with Docker Compose
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME || 'root' }}
+          key: ${{ secrets.VPS_SSH_KEY || secrets.SSH }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          timeout: 60s
+          command_timeout: 30m
+          script: |
+            cd ${{ secrets.DEPLOY_PATH || '/opt/couple-outfit-configurator' }}
+            if docker compose version >/dev/null 2>&1; then
+              COMPOSE_CMD="docker compose"
+            elif command -v docker-compose >/dev/null 2>&1; then
+              COMPOSE_CMD="docker-compose"
+            else
+              echo "Neither 'docker compose' plugin nor 'docker-compose' binary is installed on VPS."
+              exit 1
+            fi
+
+            echo "Using compose command: ${COMPOSE_CMD}"
+            ${COMPOSE_CMD} down || true
+            ${COMPOSE_CMD} up -d --build
+            ${COMPOSE_CMD} ps
+            ${COMPOSE_CMD} logs --tail=50 app
