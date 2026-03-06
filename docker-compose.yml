@@ -5,3 +5,9 @@ services:
     ports:
       - "8082:80"
     restart: unless-stopped
+    networks:
+      - npm_default
+
+networks:
+  npm_default:
+    external: true
