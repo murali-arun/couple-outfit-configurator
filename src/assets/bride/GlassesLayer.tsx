@@ -13,7 +13,7 @@ export function GlassesLayer() {
         cy="63"
         rx="14"
         ry="11"
-        fill="rgba(180,220,255,0.15)"
+        fill="none"
         stroke={frameColor}
         strokeWidth="2.5"
       />
@@ -23,7 +23,7 @@ export function GlassesLayer() {
         cy="63"
         rx="14"
         ry="11"
-        fill="rgba(180,220,255,0.15)"
+        fill="none"
         stroke={frameColor}
         strokeWidth="2.5"
       />

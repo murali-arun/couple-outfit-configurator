@@ -14,7 +14,7 @@ export function GlassesLayer() {
         width="26"
         height="20"
         rx="5"
-        fill="rgba(180,220,255,0.15)"
+        fill="none"
         stroke={frameColor}
         strokeWidth="2.5"
       />
@@ -25,7 +25,7 @@ export function GlassesLayer() {
         width="26"
         height="20"
         rx="5"
-        fill="rgba(180,220,255,0.15)"
+        fill="none"
         stroke={frameColor}
         strokeWidth="2.5"
       />
